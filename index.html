@@ -626,7 +626,10 @@ var currentTab = 'schedule';
 var editingTurnDate = null;
 var statusTimer = null;
 var collapsedRounds = {}; // "turnId:round" -> true when that round is collapsed
-var saveTimers = {}; // matchId -> pending auto-save timer
+var saveInFlight = {}; // matchId -> true while its save is on the wire
+var saveQueued = {}; // matchId -> {card, kind} latest change waiting its turn
+var pendingState = null; // fresh state carried back by the last action reply
+var lastStateJson = ''; // last applied state, to skip no-op poll renders
 
 // Seasons: the player list and Elo carry over year to year, but the
 // schedule, results, scoreboard and fighter stats are all for the
@@ -790,6 +793,21 @@ async function fetchState() {
       }
       throw new Error(data.error || 'Could not load the league data.');
     }
+    // Polling fetches the same state every 15 seconds; if nothing
+    // changed, skip the re-render entirely so the page never janks
+    // or wipes a form for no reason.
+    var json = JSON.stringify(data);
+    if (json === lastStateJson && appState) return;
+    applyState(data);
+  } catch (err) {
+    showStatus('Could not load the league data. Please try again later.', true);
+  }
+}
+
+// Apply a state payload (from getState, or carried back by an action
+// reply) and re-render.
+function applyState(data) {
+    lastStateJson = JSON.stringify(data);
     appState = data;
     currentUser = data.currentUser || null;
     // Defensive: older backends returned a single Fighting Spirit id
@@ -803,8 +821,17 @@ async function fetchState() {
     });
     if (!Array.isArray(appState.byes)) appState.byes = [];
     render();
-  } catch (err) {
-    showStatus('Could not load the league data. Please try again later.', true);
+}
+
+// After an action: use the state the reply carried back when there
+// is one (one round trip total), otherwise fetch it.
+async function refreshAfterAction() {
+  if (pendingState) {
+    var s = pendingState;
+    pendingState = null;
+    applyState(s);
+  } else {
+    await fetchState();
   }
 }
 
@@ -821,6 +848,7 @@ async function api(action, payload) {
   });
   var data = await res.json();
   if (!data.ok) throw new Error(data.error || 'Request failed.');
+  pendingState = data.state || null;
   return data;
 }
 
@@ -1962,7 +1990,7 @@ async function handleAction(action, target) {
     } else {
       return;
     }
-    await fetchState();
+    await refreshAfterAction();
   } catch (err) {
     showStatus(err.message || 'Something went wrong. Please try again.', true);
     if (target) target.disabled = false;
@@ -2001,7 +2029,7 @@ async function saveMatchCard(card) {
       whiteIpponTypes: wTypes,
       redIpponTypes: rTypes
     });
-    showStatus('Score saved.');
+    if (!saveQueued[matchId]) showStatus('Score saved.');
   } catch (err) {
     showStatus(err.message || 'Could not save the score.', true);
   }
@@ -2015,7 +2043,7 @@ async function saveMatchPlayers(card) {
       whitePlayerId: readPlayerSelect(card, 'whitePlayer'),
       redPlayerId: readPlayerSelect(card, 'redPlayer')
     });
-    showStatus('Fighters updated.');
+    if (!saveQueued[matchId]) showStatus('Fighters updated.');
   } catch (err) {
     showStatus(err.message || 'Could not update the fighters.', true);
     // The pairing was rejected (e.g. the same fighter on both sides):
@@ -2024,16 +2052,60 @@ async function saveMatchPlayers(card) {
   }
 }
 
-// Debounce the auto-save so rapid successive changes (e.g. ippon then a
-// type) coalesce into one save with the latest values.
+// Keep the local copy of the match in step with the card, so a poll
+// or re-render landing before the save returns cannot revert the
+// score or pairing the recorder just set.
+function syncLocalMatch(card) {
+  if (!appState || !appState.matches) return;
+  var matchId = card.dataset.match;
+  appState.matches.forEach(function (m) {
+    if (m.id !== matchId) return;
+    var wTypes = readTypeSelects(card, 'white').filter(function (t) { return t; });
+    var rTypes = readTypeSelects(card, 'red').filter(function (t) { return t; });
+    m.whiteIppon = wTypes.length;
+    m.redIppon = rTypes.length;
+    m.whiteIpponTypes = wTypes;
+    m.redIpponTypes = rTypes;
+    m.whiteHansoku = parseInt(readSelect(card, 'whiteHansoku'), 10) || 0;
+    m.redHansoku = parseInt(readSelect(card, 'redHansoku'), 10) || 0;
+    m.result = m.whiteIppon > m.redIppon ? 'White' : (m.redIppon > m.whiteIppon ? 'Red' : 'Draw');
+    var wId = readPlayerSelect(card, 'whitePlayer');
+    var rId = readPlayerSelect(card, 'redPlayer');
+    if (wId) m.whiteId = wId;
+    if (rId) m.redId = rId;
+  });
+  lastStateJson = ''; // local state diverged; next poll must re-render
+}
+
+// Save immediately on change. If a save for this match is already on
+// the wire, queue the latest change behind it instead of waiting:
+// the queued save reads the card when it runs, so it always sends
+// the newest values, and changes are never lost or reordered.
 function scheduleSave(card, kind) {
   var matchId = card.dataset.match;
-  if (saveTimers[matchId]) clearTimeout(saveTimers[matchId]);
-  saveTimers[matchId] = setTimeout(function () {
-    delete saveTimers[matchId];
-    if (kind === 'players') saveMatchPlayers(card);
-    else saveMatchCard(card);
-  }, 400);
+  syncLocalMatch(card);
+  showStatus('Saving...');
+  if (saveInFlight[matchId]) {
+    saveQueued[matchId] = { card: card, kind: kind };
+    return;
+  }
+  runSave(card, kind);
+}
+
+async function runSave(card, kind) {
+  var matchId = card.dataset.match;
+  saveInFlight[matchId] = true;
+  try {
+    if (kind === 'players') await saveMatchPlayers(card);
+    else await saveMatchCard(card);
+  } finally {
+    saveInFlight[matchId] = false;
+    var queued = saveQueued[matchId];
+    if (queued) {
+      delete saveQueued[matchId];
+      runSave(queued.card, queued.kind);
+    }
+  }
 }
 
 // Dropdown changes: fighter picker, results turn picker, season picker,
@@ -2098,7 +2170,7 @@ document.addEventListener('submit', async function (e) {
       var loginMsg = 'Player added.';
       if (created.login) loginMsg += ' Login: ' + created.login.username + ' / ' + created.login.password + ' (viewer).';
       showStatus(loginMsg);
-      await fetchState();
+      await refreshAfterAction();
     } catch (err) {
       showStatus(err.message || 'Could not add the player.', true);
     }
@@ -2111,13 +2183,14 @@ document.addEventListener('submit', async function (e) {
       // A turn belongs to the year of its date: switch the view to
       // that season so the turn just created is visible.
       var y = parseInt(String(tdate).substring(0, 4), 10);
-      if (y && availableSeasons().indexOf(y) >= 0 && y !== selectedSeason) {
+      var seasonsNow = (pendingState && pendingState.seasons) || availableSeasons();
+      if (y && seasonsNow.indexOf(y) >= 0 && y !== selectedSeason) {
         selectedSeason = y;
         try { localStorage.setItem('dsl_season', String(y)); } catch (err) {}
         selectedResultsTurnId = null;
       }
       showStatus('Turn created.');
-      await fetchState();
+      await refreshAfterAction();
     } catch (err) {
       showStatus(err.message || 'Could not create the turn.', true);
     }
@@ -2131,7 +2204,7 @@ document.addEventListener('submit', async function (e) {
       try { localStorage.setItem('dsl_season', String(nsYear)); } catch (err) {}
       selectedResultsTurnId = null;
       showStatus(nsYear + ' season added.');
-      await fetchState();
+      await refreshAfterAction();
     } catch (err) {
       showStatus(err.message || 'Could not add the season.', true);
     }
@@ -2313,6 +2386,7 @@ setInterval(function () {
   var active = document.activeElement;
   if (active && (active.tagName === 'SELECT' || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
   if (editingTurnDate !== null) return;
+  for (var mid in saveInFlight) if (saveInFlight[mid]) return;
   if (!document.getElementById('loginModal').hidden) return;
   fetchState();
 }, 15000);
