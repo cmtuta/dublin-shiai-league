@@ -468,7 +468,7 @@ var appState = null;
 // token from the server (stored here, sent with every request); the
 // logged-in user and their role come back with getState. Roles:
 // 'viewer' (read-only), 'editor' (can make changes), 'admin' (the
-// dublinshiaileague account only, sees the Admin view). People can
+// dublinkendo account only, sees the Admin view). People can
 // sign in with Google when the email on their Google account matches
 // the email on their login; username and password is the fallback.
 var sessionToken = null;
@@ -716,7 +716,7 @@ function updateAuthUI() {
 }
 
 // The Admin button in the header, beside Login/Logout. It is only for
-// the dublinshiaileague admin account; the Admin view is season-agnostic,
+// the dublinkendo admin account; the Admin view is season-agnostic,
 // so it is a header button, not a tab nested under the seasons.
 function updateAdminBtnVisibility() {
   var btn = document.getElementById('adminBtn');
@@ -1492,7 +1492,7 @@ function renderHallOfFame() {
 
 /* ---------- Admin (users) ---------- */
 
-// The Admin view, only for the dublinshiaileague admin account. It lists
+// The Admin view, only for the dublinkendo admin account. It lists
 // every login (username, name, email, role, linked fighter, password)
 // with controls to change the email, password or role, delete the
 // user, and create a new user. The email is the allowlist for Google
@@ -1513,7 +1513,7 @@ async function renderAdmin() {
     }
   }
   var html = '<div class="panel"><h2>Admin: logins</h2>' +
-    '<p class="hof-note">Every fighter gets a login automatically when they are added (username firstnamelastname, random 10-digit password, viewer role). Change a password or role here, delete a login, or create a login with a name. The Email column is for Google sign-in: put the email the person signs in to Google with, and they can use the Sign in with Google button instead of their username and password. Only emails listed here can sign in with Google, and nobody can create their own account. Clear the email and press Set email to switch Google sign-in off for that login. Username and password keep working either way. The Fighter tick box shows whether a login belongs to a fighter: tick it to add that person to the fighter list, so they show up in Fighters and can be added to rounds; untick it to remove them, which is only possible while they have no matches. Only the dublinshiaileague account sees this tab.</p>';
+    '<p class="hof-note">Every fighter gets a login automatically when they are added (username firstnamelastname, random 10-digit password, viewer role). Change a password or role here, delete a login, or create a login with a name. The Email column is for Google sign-in: put the email the person signs in to Google with, and they can use the Sign in with Google button instead of their username and password. Only emails listed here can sign in with Google, and nobody can create their own account. Clear the email and press Set email to switch Google sign-in off for that login. Username and password keep working either way. The Fighter tick box shows whether a login belongs to a fighter: tick it to add that person to the fighter list, so they show up in Fighters and can be added to rounds; untick it to remove them, which is only possible while they have no matches. Only the dublinkendo account sees this tab.</p>';
   if (!adminUsers.length) {
     html += '<p class="empty">No users yet.</p>';
   } else {
@@ -1522,12 +1522,12 @@ async function renderAdmin() {
       html += '<tr><td><strong>' + esc(u.username) + '</strong></td><td>' + esc(u.name || '') + '</td>' +
         '<td><div class="btnrow"><input type="email" id="email-' + esc(u.username) + '" value="' + esc(u.email || '') + '" placeholder="Google email" size="22" autocomplete="off">' +
         '<button class="btn small" data-action="admin-set-email" data-user="' + esc(u.username) + '">Set email</button></div></td>' +
-        '<td>' + esc(u.role) + '</td><td><input type="checkbox" data-action="admin-toggle-fighter" data-user="' + esc(u.username) + '"' + (u.playerId ? ' checked' : '') + (u.username === 'dublinshiaileague' ? ' disabled' : '') + ' aria-label="Fighter"></td><td><code>' + esc(u.password) + '</code></td>' +
+        '<td>' + esc(u.role) + '</td><td><input type="checkbox" data-action="admin-toggle-fighter" data-user="' + esc(u.username) + '"' + (u.playerId ? ' checked' : '') + (u.username === 'dublinkendo' ? ' disabled' : '') + ' aria-label="Fighter"></td><td><code>' + esc(u.password) + '</code></td>' +
         '<td><div class="btnrow">' +
         '<input type="text" id="pw-' + esc(u.username) + '" placeholder="New password" size="12" autocomplete="off">' +
         '<button class="btn small" data-action="admin-set-password" data-user="' + esc(u.username) + '">Set password</button>' +
         '<button class="btn small" data-action="admin-new-password" data-user="' + esc(u.username) + '">Random password</button>' +
-        (u.username === 'dublinshiaileague' ? '' :
+        (u.username === 'dublinkendo' ? '' :
           '<select id="role-' + esc(u.username) + '">' +
           '<option value="viewer"' + (u.role === 'viewer' ? ' selected' : '') + '>Viewer</option>' +
           '<option value="editor"' + (u.role === 'editor' ? ' selected' : '') + '>Editor</option>' +
