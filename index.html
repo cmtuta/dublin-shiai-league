@@ -44,8 +44,8 @@
     --on-amber-container: #4a2e00;
     --white-side: #ffffff;
     --white-ink: #1b1b21;
-    --red-side: #fdecea;
-    --red-ink: #7a1f1f;
+    --red-side: #b71c1c;
+    --red-ink: #ffffff;
     --hansoku: #c0392b;
     --shadow: 0 1px 2px rgba(16, 16, 60, 0.08), 0 4px 16px rgba(16, 16, 60, 0.08);
     --shadow-lg: 0 8px 32px rgba(10, 10, 50, 0.28);
@@ -82,7 +82,7 @@
       --on-amber-container: #ffe3b3;
       --white-side: #e4e1e9;
       --white-ink: #1b1b21;
-      --red-side: #4a2320;
+      --red-side: #8e1414;
       --red-ink: #ffdad6;
       --hansoku: #ff8a7a;
       --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
@@ -372,7 +372,23 @@
     background: var(--surface-container);
   }
   .centre-row { display: flex; align-items: center; gap: 5px; }
-  .hansoku-select { color: var(--hansoku); }
+  .centre select:not(.hansoku-select) {
+    background: var(--primary-container);
+    border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+    color: var(--on-primary-container);
+    font-weight: 600;
+    text-align: center;
+  }
+  .hansoku-select {
+    background: var(--error-container);
+    border: 1.5px solid var(--hansoku);
+    border-radius: 999px;
+    color: var(--on-error-container);
+    font-weight: 700;
+    text-align: center;
+  }
+  .centre-row .hansoku-select:first-child { margin-right: 10px; }
+  .centre-row .hansoku-select:last-child { margin-left: 10px; }
   .score { font-size: 24px; font-weight: 700; min-width: 66px; text-align: center; }
   .slot { width: 18px; text-align: center; font-size: 15px; visibility: hidden; }
   .slot.on { visibility: visible; }
