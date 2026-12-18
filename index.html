@@ -1174,16 +1174,22 @@ function turnAdminHtml(t) {
   }
   var competing = appState.players.filter(function (p) { return selected[p.id]; }).sort(compareName);
   html += '<h3>Fighting Spirit awards</h3><div class="btnrow">';
+  // Current winners always show with their remove buttons, even when
+  // no competing players are selected (or the winner is no longer
+  // among them), so an award can always be taken back.
+  var winners = (t.fightingSpirit || []).map(function (id) {
+    var p = playerById(id);
+    return { id: id, name: p ? p.name : 'Unknown player' };
+  });
+  if (winners.length) {
+    html += '<span class="fs-list">' + winners.map(function (p) {
+      return '<span class="fs-chip">' + esc(p.name) +
+        ' <button class="btn small danger" data-action="remove-fighting-spirit" data-turn="' + esc(t.id) + '" data-player="' + esc(p.id) + '" aria-label="Remove ' + esc(p.name) + ' from Fighting Spirit">×</button></span>';
+    }).join('') + '</span>';
+  }
   if (!competing.length) {
-    html += '<span class="empty">Select the competing players above first.</span>';
+    html += '<span class="empty">Select the competing players above to add a winner.</span>';
   } else {
-    var winners = (t.fightingSpirit || []).map(function (id) { return playerById(id); }).filter(function (p) { return !!p; });
-    if (winners.length) {
-      html += '<span class="fs-list">' + winners.map(function (p) {
-        return '<span class="fs-chip">' + esc(p.name) +
-          ' <button class="btn small danger" data-action="remove-fighting-spirit" data-turn="' + esc(t.id) + '" data-player="' + esc(p.id) + '" aria-label="Remove ' + esc(p.name) + ' from Fighting Spirit">×</button></span>';
-      }).join('') + '</span>';
-    }
     var remaining = competing.filter(function (p) { return (t.fightingSpirit || []).indexOf(p.id) === -1; });
     if (remaining.length) {
       html += '<select id="fs-add-' + esc(t.id) + '">' +
