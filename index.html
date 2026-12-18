@@ -630,6 +630,7 @@ var saveInFlight = {}; // matchId -> true while its save is on the wire
 var saveQueued = {}; // matchId -> {card, kind} latest change waiting its turn
 var pendingState = null; // fresh state carried back by the last action reply
 var lastStateJson = ''; // last applied state, to skip no-op poll renders
+var localEpoch = 0; // bumped on every local change; stale fetches are dropped
 
 // Seasons: the player list and Elo carry over year to year, but the
 // schedule, results, scoreboard and fighter stats are all for the
@@ -770,6 +771,7 @@ async function fetchState() {
     document.getElementById('loginModal').hidden = false;
     return;
   }
+  var epochAtStart = localEpoch;
   try {
     // Cache-buster: without it the browser (or the Apps Script front
     // end) can serve the previous getState response, so a change made by
@@ -796,8 +798,8 @@ async function fetchState() {
     // Polling fetches the same state every 15 seconds; if nothing
     // changed, skip the re-render entirely so the page never janks
     // or wipes a form for no reason.
-    var json = JSON.stringify(data);
-    if (json === lastStateJson && appState) return;
+    if (epochAtStart !== localEpoch) return; // a local change landed meanwhile
+    if (stateJsonOf(data) === lastStateJson && appState) return;
     applyState(data);
   } catch (err) {
     showStatus('Could not load the league data. Please try again later.', true);
@@ -806,9 +808,29 @@ async function fetchState() {
 
 // Apply a state payload (from getState, or carried back by an action
 // reply) and re-render.
+function stateJsonOf(data) {
+  var copy = {};
+  for (var k in data) if (k !== 'updatedAt') copy[k] = data[k];
+  return JSON.stringify(copy);
+}
+
 function applyState(data) {
-    lastStateJson = JSON.stringify(data);
+    // A match being saved right now keeps its local values: the
+    // incoming state may predate the save and must not revert the
+    // score or pairing on screen.
+    var localMatches = {};
+    if (appState && appState.matches) {
+      appState.matches.forEach(function (m) {
+        if (saveInFlight[m.id] || saveQueued[m.id]) localMatches[m.id] = m;
+      });
+    }
+    lastStateJson = stateJsonOf(data);
     appState = data;
+    if (appState.matches) {
+      appState.matches = appState.matches.map(function (m) {
+        return localMatches[m.id] || m;
+      });
+    }
     currentUser = data.currentUser || null;
     // Defensive: older backends returned a single Fighting Spirit id
     // (a string) instead of a list; normalise it so the list code below
@@ -1773,6 +1795,17 @@ function readTypeSelects(card, side) {
   return vals;
 }
 
+function turnNameFromDate(iso) {
+  var parts = String(iso || '').split('-');
+  if (parts.length !== 3) return String(iso || '');
+  var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
+  if (isNaN(d.getTime())) return String(iso || '');
+  var days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December'];
+  return days[d.getDay()] + ', ' + d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+}
+
 async function handleAction(action, target) {
   var turnId = target.dataset.turn;
   var rowIndex = target.dataset.row ? parseInt(target.dataset.row, 10) : null;
@@ -1786,16 +1819,37 @@ async function handleAction(action, target) {
       return;
     } else if (action === 'delete-match') {
       if (!window.confirm('Delete this match? This cannot be undone.')) return;
+      optimistic(function (s) {
+        s.matches = (s.matches || []).filter(function (m) { return m.id !== matchId; });
+      });
+      showStatus('Saving...');
       await api('deleteMatch', { matchId: matchId });
       showStatus('Match deleted.');
     } else if (action === 'delete-round') {
       var roundNum = parseInt(target.dataset.round, 10) || 0;
       if (!window.confirm('Delete Round ' + roundNum + ' (all its matches)? This cannot be undone.')) return;
+      optimistic(function (s) {
+        s.matches = (s.matches || []).filter(function (m) {
+          return !(m.turnId === turnId && m.round === roundNum);
+        });
+        s.byes = (s.byes || []).filter(function (b) {
+          return !(b.turnId === turnId && b.round === roundNum);
+        });
+      });
+      showStatus('Saving...');
       var del = await api('deleteRound', { turnId: turnId, round: roundNum });
       showStatus('Round ' + roundNum + ' deleted (' + del.deleted + ' match' + (del.deleted === 1 ? '' : 'es') + ').');
     } else if (action === 'delete-fighter') {
       var pid = target.dataset.player;
       if (!window.confirm('Delete ' + playerName(pid) + '? This cannot be undone.')) return;
+      optimistic(function (s) {
+        s.players = (s.players || []).filter(function (p) { return p.id !== pid; });
+        s.turnPlayers = (s.turnPlayers || []).filter(function (tp) { return tp.playerId !== pid; });
+        (s.turns || []).forEach(function (t) {
+          t.fightingSpirit = (t.fightingSpirit || []).filter(function (x) { return x !== pid; });
+        });
+      });
+      showStatus('Saving...');
       await api('deletePlayer', { playerId: pid });
       selectedFighterId = null;
       showStatus('Fighter deleted.');
@@ -1803,6 +1857,12 @@ async function handleAction(action, target) {
       var ids = [];
       document.querySelectorAll('input[type="checkbox"][data-turn="' + turnId + '"]:checked')
         .forEach(function (cb) { ids.push(cb.value); });
+      optimistic(function (s) {
+        s.turnPlayers = (s.turnPlayers || []).filter(function (tp) { return tp.turnId !== turnId; })
+          .concat(ids.map(function (id) { return { turnId: turnId, playerId: id }; }));
+        (s.turns || []).forEach(function (t) { if (t.id === turnId) t.playerCount = ids.length; });
+      });
+      showStatus('Saving...');
       await api('setTurnPlayers', { turnId: turnId, playerIds: ids });
       showStatus('Players saved for this turn.');
     } else if (action === 'select-all-players' || action === 'unselect-all-players') {
@@ -1813,6 +1873,7 @@ async function handleAction(action, target) {
         .forEach(function (cb) { cb.checked = on; });
       return;
     } else if (action === 'generate-round') {
+      showStatus('Generating round...');
       var gen = await api('generateRound', { turnId: turnId });
       var msg = 'Round ' + gen.round + ' generated.';
       if (gen.byes && gen.byes.length) {
@@ -1825,6 +1886,15 @@ async function handleAction(action, target) {
       var turn = null;
       appState.turns.forEach(function (x) { if (x.id === turnId) turn = x; });
       var toComplete = !turn || turn.status !== 'Complete';
+      optimistic(function (s) {
+        (s.turns || []).forEach(function (t) {
+          if (t.id === turnId) t.status = toComplete ? 'Complete' : '';
+        });
+        (s.matches || []).forEach(function (m) {
+          if (m.turnId === turnId) m.counts = toComplete || !!m.roundComplete;
+        });
+      });
+      showStatus('Saving...');
       await api('setTurnStatus', { turnId: turnId, status: toComplete ? 'Complete' : '' });
       showStatus(toComplete ? 'Turn marked complete.' : 'Turn unmarked (no longer complete).');
     } else if (action === 'mark-round-complete') {
@@ -1837,11 +1907,28 @@ async function handleAction(action, target) {
         if (m.turnId === turnId && m.round === roundNum && m.roundComplete) roundComplete = true;
       });
       var toRoundComplete = !roundComplete;
+      optimistic(function (s) {
+        var turnDone = (s.turns || []).some(function (t) {
+          return t.id === turnId && t.status === 'Complete';
+        });
+        (s.matches || []).forEach(function (m) {
+          if (m.turnId === turnId && m.round === roundNum) {
+            m.roundComplete = toRoundComplete;
+            m.counts = toRoundComplete || turnDone;
+          }
+        });
+      });
+      showStatus('Saving...');
       await api('setRoundComplete', { turnId: turnId, round: roundNum, complete: toRoundComplete });
       showStatus(toRoundComplete ? 'Round ' + roundNum + ' marked complete.' : 'Round ' + roundNum + ' unmarked (no longer complete).');
     } else if (action === 'hof-toggle-visible') {
       // Publish (or unpublish) this season's Hall of Fame to viewers.
       var toVisible = !hofVisibleToViewers();
+      optimistic(function (s) {
+        var hof = s.hallOfFame && s.hallOfFame[String(selectedSeason)];
+        if (hof) hof.visible = toVisible;
+      });
+      showStatus('Saving...');
       await api('setHallOfFameVisible', { season: selectedSeason, visible: toVisible });
       showStatus(toVisible ? 'Hall of Fame is now visible to viewers.' : 'Hall of Fame is now editors only.');
     } else if (action === 'hof-set-award') {
@@ -1852,12 +1939,14 @@ async function handleAction(action, target) {
       var sel = document.getElementById('hof-' + awardKey);
       var pickId = sel ? sel.value : '';
       if (!pickId) { showStatus('Choose a player first.', true); return; }
+      showStatus('Saving...');
       await api('setHallOfFameAward', { season: selectedSeason, award: awardKey, playerIds: [pickId] });
       showStatus('Hall of Fame award updated.');
     } else if (action === 'hof-clear-award') {
       // Remove the stored winner: an auto award reverts to its
       // calculated winner, a manual award becomes unassigned.
       var clearKey = target.dataset.award;
+      showStatus('Saving...');
       await api('setHallOfFameAward', { season: selectedSeason, award: clearKey, playerIds: [] });
       showStatus('Hall of Fame award cleared.');
     } else if (action === 'open-login') {
@@ -1960,6 +2049,10 @@ async function handleAction(action, target) {
       appState.turns.forEach(function (x) { if (x.id === turnId) turn = x; });
       var ids = turn ? (turn.fightingSpirit || []).slice() : [];
       if (ids.indexOf(addId) === -1) ids.push(addId);
+      optimistic(function (s) {
+        (s.turns || []).forEach(function (t) { if (t.id === turnId) t.fightingSpirit = ids.slice(); });
+      });
+      showStatus('Saving...');
       await api('setFightingSpirit', { turnId: turnId, playerIds: ids });
       showStatus('Fighting Spirit award added.');
     } else if (action === 'remove-fighting-spirit') {
@@ -1967,6 +2060,10 @@ async function handleAction(action, target) {
       var turn2 = null;
       appState.turns.forEach(function (x) { if (x.id === turnId) turn2 = x; });
       var ids2 = turn2 ? (turn2.fightingSpirit || []).filter(function (x) { return x !== remId; }) : [];
+      optimistic(function (s) {
+        (s.turns || []).forEach(function (t) { if (t.id === turnId) t.fightingSpirit = ids2.slice(); });
+      });
+      showStatus('Saving...');
       await api('setFightingSpirit', { turnId: turnId, playerIds: ids2 });
       showStatus('Fighting Spirit award removed.');
     } else if (action === 'edit-turn-date') {
@@ -1979,11 +2076,24 @@ async function handleAction(action, target) {
       return;
     } else if (action === 'save-turn-date') {
       var newDate = document.getElementById('te-date-' + turnId).value;
+      optimistic(function (s) {
+        (s.turns || []).forEach(function (t) {
+          if (t.id === turnId) { t.date = newDate; t.name = turnNameFromDate(newDate); }
+        });
+      });
+      showStatus('Saving...');
       await api('updateTurnDate', { turnId: turnId, date: newDate });
       editingTurnDate = null;
       showStatus('Turn date updated.');
     } else if (action === 'delete-turn') {
       if (!window.confirm('Delete this turn, with all its matches and player selections? This cannot be undone.')) return;
+      optimistic(function (s) {
+        s.turns = (s.turns || []).filter(function (t) { return t.id !== turnId; });
+        s.matches = (s.matches || []).filter(function (m) { return m.turnId !== turnId; });
+        s.turnPlayers = (s.turnPlayers || []).filter(function (tp) { return tp.turnId !== turnId; });
+        s.byes = (s.byes || []).filter(function (b) { return b.turnId !== turnId; });
+      });
+      showStatus('Saving...');
       await api('deleteTurn', { turnId: turnId });
       editingTurnDate = null;
       showStatus('Turn deleted.');
@@ -1994,6 +2104,9 @@ async function handleAction(action, target) {
   } catch (err) {
     showStatus(err.message || 'Something went wrong. Please try again.', true);
     if (target) target.disabled = false;
+    // Roll back any optimistic change by resyncing with the server.
+    lastStateJson = '';
+    fetchState();
   }
 }
 
@@ -2081,9 +2194,22 @@ function syncLocalMatch(card) {
 // the wire, queue the latest change behind it instead of waiting:
 // the queued save reads the card when it runs, so it always sends
 // the newest values, and changes are never lost or reordered.
+// Apply a change locally and render at once, before the server
+// reply arrives. The reply then replaces the state with the
+// server's version (identical when the change succeeded); on error
+// handleAction refetches, rolling the local change back.
+function optimistic(mutator) {
+  if (!appState) return;
+  mutator(appState);
+  localEpoch++;
+  lastStateJson = '';
+  render();
+}
+
 function scheduleSave(card, kind) {
   var matchId = card.dataset.match;
   syncLocalMatch(card);
+  localEpoch++;
   showStatus('Saving...');
   if (saveInFlight[matchId]) {
     saveQueued[matchId] = { card: card, kind: kind };
@@ -2164,6 +2290,7 @@ document.addEventListener('submit', async function (e) {
     var lastName = document.getElementById('npLast').value.trim();
     if (!firstName || !lastName) return;
     try {
+      showStatus('Saving...');
       var created = await api('createPlayer', { firstName: firstName, lastName: lastName });
       // A login is created automatically for the new fighter; show it
       // so it can be shared with them.
@@ -2179,6 +2306,7 @@ document.addEventListener('submit', async function (e) {
     var tdate = document.getElementById('ntDate').value;
     if (!tdate) return;
     try {
+      showStatus('Saving...');
       await api('createTurn', { date: tdate });
       // A turn belongs to the year of its date: switch the view to
       // that season so the turn just created is visible.
@@ -2199,6 +2327,7 @@ document.addEventListener('submit', async function (e) {
     var nsYear = parseInt(document.getElementById('nsYear').value, 10);
     if (!nsYear) return;
     try {
+      showStatus('Saving...');
       await api('addSeason', { year: nsYear });
       selectedSeason = nsYear;
       try { localStorage.setItem('dsl_season', String(nsYear)); } catch (err) {}
