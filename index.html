@@ -384,6 +384,12 @@
   .modal-card form { display: flex; flex-direction: column; gap: 10px; }
   .modal-card label { font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
   .error { color: var(--red-ink); font-size: 14px; margin: 0; }
+  /* Google sign-in sits above the username/password form, which stays
+     as the fallback. The section stays hidden until Google sign-in
+     is configured and Google's library has loaded. */
+  #googleBtn { display: flex; justify-content: center; }
+  .login-divider { text-align: center; color: var(--muted); font-size: 13px; margin: 14px 0 10px; }
+  .modal-card .error { margin-bottom: 10px; }
 </style>
 </head>
 <body>
@@ -428,6 +434,11 @@
 <div id="loginModal" class="modal" hidden>
   <div class="modal-card">
     <h2>Login</h2>
+    <div id="googleSignIn" hidden>
+      <div id="googleBtn"></div>
+      <p class="login-divider">or log in with your username and password</p>
+    </div>
+    <p id="loginError" class="error" hidden></p>
     <form id="loginForm">
       <label>Username
         <input id="loginUser" type="text" autocomplete="username" required>
@@ -435,7 +446,6 @@
       <label>Password
         <input id="loginPass" type="password" autocomplete="current-password" required>
       </label>
-      <p id="loginError" class="error" hidden></p>
       <div>
         <button class="btn" type="submit">Log in</button>
         <button class="btn ghost" type="button" id="loginCancel">Cancel</button>
@@ -447,12 +457,20 @@
 <script>
 const WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxLDxB_UVzAxepjPToFO78-atoZZcFGfbSZX0bzr6IOyAuXZNuAfqkPpeO6lrSDYZWO/exec";
 
+// The OAuth client ID for "Sign in with Google". It is not a secret,
+// but it must match GOOGLE_CLIENT_ID in the backend (Code.gs). While
+// it is still the placeholder, the Google button stays hidden and
+// only username/password login is offered.
+const GOOGLE_CLIENT_ID = "975999014845-tdcg5j5cq4qahlaf38refd2m1to1oas8.apps.googleusercontent.com";
+
 var appState = null;
 // The app is hidden behind a login, even for viewers. A session is a
 // token from the server (stored here, sent with every request); the
 // logged-in user and their role come back with getState. Roles:
 // 'viewer' (read-only), 'editor' (can make changes), 'admin' (the
-// dublinshiaileague account only, sees the Admin view).
+// dublinshiaileague account only, sees the Admin view). People can
+// sign in with Google when the email on their Google account matches
+// the email on their login; username and password is the fallback.
 var sessionToken = null;
 var currentUser = null;
 var adminUsers = null; // user list for the Admin view, fetched on demand
@@ -1475,9 +1493,10 @@ function renderHallOfFame() {
 /* ---------- Admin (users) ---------- */
 
 // The Admin view, only for the dublinshiaileague admin account. It lists
-// every login (username, name, role, linked fighter, password) with
-// controls to change the password or role, delete the user, and create
-// a new user. The user list is fetched on demand (not in getState) and
+// every login (username, name, email, role, linked fighter, password)
+// with controls to change the email, password or role, delete the
+// user, and create a new user. The email is the allowlist for Google
+// sign-in. The user list is fetched on demand (not in getState) and
 // cached until the next Admin action refreshes it.
 async function renderAdmin() {
   var el = document.getElementById('tab-admin');
@@ -1494,13 +1513,15 @@ async function renderAdmin() {
     }
   }
   var html = '<div class="panel"><h2>Admin: logins</h2>' +
-    '<p class="hof-note">Every fighter gets a login automatically when they are added (username firstnamelastname, random 10-digit password, viewer role). Change a password or role here, delete a login, or create a login with a name. The Fighter tick box shows whether a login belongs to a fighter: tick it to add that person to the fighter list, so they show up in Fighters and can be added to rounds; untick it to remove them, which is only possible while they have no matches. Only the dublinshiaileague account sees this tab.</p>';
+    '<p class="hof-note">Every fighter gets a login automatically when they are added (username firstnamelastname, random 10-digit password, viewer role). Change a password or role here, delete a login, or create a login with a name. The Email column is for Google sign-in: put the email the person signs in to Google with, and they can use the Sign in with Google button instead of their username and password. Only emails listed here can sign in with Google, and nobody can create their own account. Clear the email and press Set email to switch Google sign-in off for that login. Username and password keep working either way. The Fighter tick box shows whether a login belongs to a fighter: tick it to add that person to the fighter list, so they show up in Fighters and can be added to rounds; untick it to remove them, which is only possible while they have no matches. Only the dublinshiaileague account sees this tab.</p>';
   if (!adminUsers.length) {
     html += '<p class="empty">No users yet.</p>';
   } else {
-    html += '<div class="table-wrap"><table class="scoreboard"><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Fighter</th><th>Password</th><th></th></tr></thead><tbody>';
+    html += '<div class="table-wrap"><table class="scoreboard"><thead><tr><th>Username</th><th>Name</th><th>Email (Google sign-in)</th><th>Role</th><th>Fighter</th><th>Password</th><th></th></tr></thead><tbody>';
     adminUsers.forEach(function (u) {
       html += '<tr><td><strong>' + esc(u.username) + '</strong></td><td>' + esc(u.name || '') + '</td>' +
+        '<td><div class="btnrow"><input type="email" id="email-' + esc(u.username) + '" value="' + esc(u.email || '') + '" placeholder="Google email" size="22" autocomplete="off">' +
+        '<button class="btn small" data-action="admin-set-email" data-user="' + esc(u.username) + '">Set email</button></div></td>' +
         '<td>' + esc(u.role) + '</td><td><input type="checkbox" data-action="admin-toggle-fighter" data-user="' + esc(u.username) + '"' + (u.playerId ? ' checked' : '') + (u.username === 'dublinshiaileague' ? ' disabled' : '') + ' aria-label="Fighter"></td><td><code>' + esc(u.password) + '</code></td>' +
         '<td><div class="btnrow">' +
         '<input type="text" id="pw-' + esc(u.username) + '" placeholder="New password" size="12" autocomplete="off">' +
@@ -1522,12 +1543,13 @@ async function renderAdmin() {
     '<input type="text" id="new-user-first" placeholder="First name" autocomplete="off">' +
     '<input type="text" id="new-user-last" placeholder="Last name" autocomplete="off">' +
     '<input type="text" id="new-user-name" placeholder="Username (letters and digits)" autocomplete="off">' +
+    '<input type="email" id="new-user-email" placeholder="Google email (optional)" autocomplete="off">' +
     '<input type="text" id="new-user-pass" placeholder="Password (blank = random 10-digit)" autocomplete="off">' +
     '<select id="new-user-role"><option value="viewer">Viewer</option><option value="editor">Editor</option></select>' +
     '<label><input type="checkbox" id="new-user-fighter"> Fighter</label>' +
     '<button class="btn" data-action="admin-create-user">Create user</button>' +
     '</div>' +
-    '<p class="hint">First and last name are required. Tick Fighter to also add this person to the fighter list, so they show up in Fighters and can be added to rounds. A fighter added through the Fighters tab gets a login automatically, so you normally only create a user here for someone who is not a fighter. Usernames are lowercased and anything that is not a letter or digit is removed.</p>' +
+    '<p class="hint">First and last name are required. The Google email is optional: with it, the person can sign in with Google as well as with their username and password. Tick Fighter to also add this person to the fighter list, so they show up in Fighters and can be added to rounds. A fighter added through the Fighters tab gets a login automatically, so you normally only create a user here for someone who is not a fighter. Usernames are lowercased and anything that is not a letter or digit is removed.</p>' +
     '</div>';
   el.innerHTML = html;
 }
@@ -1661,6 +1683,18 @@ async function handleAction(action, target) {
       document.getElementById('loginModal').hidden = false;
       document.getElementById('loginUser').focus();
       return;
+    } else if (action === 'admin-set-email') {
+      // Set (or clear) the Google sign-in email on a login. A blank
+      // email switches Google sign-in off for that login; the
+      // username and password keep working.
+      var emailUser = target.dataset.user;
+      var emailInput = document.getElementById('email-' + emailUser);
+      var newEmail = emailInput ? emailInput.value.trim() : '';
+      await api('updateUser', { username: emailUser, email: newEmail });
+      adminUsers = null;
+      showStatus(newEmail
+        ? 'Email set for ' + emailUser + ': ' + newEmail + '. They can now sign in with Google.'
+        : 'Email cleared for ' + emailUser + '. Google sign-in is off for this login.');
     } else if (action === 'admin-set-password') {
       // Set a login's password to the value typed in its row.
       var pwUser = target.dataset.user;
@@ -1712,10 +1746,11 @@ async function handleAction(action, target) {
       // Create a login. A blank password means the server generates a
       // random 10-digit one and returns it. A first and last name are
       // required; ticking Fighter also creates the fighter and links
-      // the login to them.
+      // the login to them. The Google email is optional.
       var newFirst = document.getElementById('new-user-first');
       var newLast = document.getElementById('new-user-last');
       var newName = document.getElementById('new-user-name');
+      var newEmailInput = document.getElementById('new-user-email');
       var newPassInput = document.getElementById('new-user-pass');
       var newRoleSel = document.getElementById('new-user-role');
       var newFighter = document.getElementById('new-user-fighter');
@@ -1730,6 +1765,7 @@ async function handleAction(action, target) {
         role: newRoleSel ? newRoleSel.value : 'viewer',
         firstName: first,
         lastName: last,
+        email: newEmailInput ? newEmailInput.value.trim() : '',
         fighter: !!(newFighter && newFighter.checked)
       });
       adminUsers = null;
@@ -1958,16 +1994,7 @@ document.addEventListener('submit', async function (e) {
       });
       var data = await res.json();
       if (!data.ok) throw new Error(data.error || 'Login failed.');
-      // The server returns a session token; store it (not the password)
-      // and use it for every request from now on.
-      sessionToken = data.token;
-      currentUser = { username: data.username, role: data.role, name: data.name };
-      adminUsers = null;
-      try { localStorage.setItem('dsl_token', sessionToken); } catch (err) { /* private mode */ }
-      document.getElementById('loginModal').hidden = true;
-      errEl.hidden = true;
-      showStatus('Logged in as ' + (data.name || data.username) + '.');
-      await fetchState();
+      await completeLogin(data);
     } catch (err) {
       errEl.textContent = err.message || 'Login failed.';
       errEl.hidden = false;
@@ -1976,6 +2003,101 @@ document.addEventListener('submit', async function (e) {
 });
 
 /* ---------- login / logout / tabs ---------- */
+
+// A login (password or Google) succeeded: the server returned a
+// session token. Store it (never the password) and use it for every
+// request from now on.
+async function completeLogin(data) {
+  sessionToken = data.token;
+  currentUser = { username: data.username, role: data.role, name: data.name };
+  adminUsers = null;
+  try { localStorage.setItem('dsl_token', sessionToken); } catch (err) { /* private mode */ }
+  document.getElementById('loginModal').hidden = true;
+  document.getElementById('loginError').hidden = true;
+  showStatus('Logged in as ' + (data.name || data.username) + '.');
+  await fetchState();
+}
+
+/* ---------- Google sign-in ---------- */
+
+// "Sign in with Google" sits above the username/password form in the
+// login modal. Google proves who the person is and hands the page a
+// signed ID token; the backend checks the email on it against the
+// Email column of the logins and only then starts a session. Anyone
+// whose email is not on a login is turned away by the backend, and
+// there is no way to create an account. The button only appears once
+// GOOGLE_CLIENT_ID is set and Google's library has loaded; until
+// then, and if the library cannot load, password login still works.
+var googleBtnRendered = false;
+
+function googleConfigured() {
+  return !!GOOGLE_CLIENT_ID && GOOGLE_CLIENT_ID.indexOf('___') !== 0;
+}
+
+function initGoogleSignIn() {
+  if (!googleConfigured()) return;
+  if (!window.google || !google.accounts || !google.accounts.id) return;
+  google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback: onGoogleCredential
+  });
+  renderGoogleButton();
+}
+
+// Render the button once, sized to the modal. The modal is hidden
+// when the page loads, so this waits until it is actually open (the
+// observer below calls it again then); a hidden modal has no width
+// to size the button to.
+function renderGoogleButton() {
+  if (googleBtnRendered || !googleConfigured()) return;
+  if (!window.google || !google.accounts || !google.accounts.id) return;
+  var wrap = document.getElementById('googleSignIn');
+  var btn = document.getElementById('googleBtn');
+  if (!wrap || !btn) return;
+  wrap.hidden = false;
+  var width = btn.clientWidth;
+  if (!width) { wrap.hidden = true; return; }
+  google.accounts.id.renderButton(btn, {
+    theme: 'outline', size: 'large', text: 'signin_with',
+    width: Math.min(316, Math.max(200, width))
+  });
+  googleBtnRendered = true;
+}
+
+async function onGoogleCredential(response) {
+  var errEl = document.getElementById('loginError');
+  try {
+    var res = await fetch(WEBAPP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'loginWithGoogle', idToken: response.credential })
+    });
+    var data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'Google sign-in failed.');
+    await completeLogin(data);
+  } catch (err) {
+    errEl.textContent = err.message || 'Google sign-in failed.';
+    errEl.hidden = false;
+  }
+}
+
+// Load Google's sign-in library only when Google sign-in is set up.
+if (googleConfigured()) {
+  var googleScript = document.createElement('script');
+  googleScript.src = 'https://accounts.google.com/gsi/client';
+  googleScript.async = true;
+  googleScript.defer = true;
+  googleScript.onload = initGoogleSignIn;
+  document.head.appendChild(googleScript);
+  // The login modal opens from several places; whenever it becomes
+  // visible, make sure the Google button is rendered inside it.
+  var loginModalEl = document.getElementById('loginModal');
+  if (window.MutationObserver && loginModalEl) {
+    new MutationObserver(function () {
+      if (!loginModalEl.hidden) renderGoogleButton();
+    }).observe(loginModalEl, { attributes: true, attributeFilter: ['hidden'] });
+  }
+}
 
 document.getElementById('loginBtn').addEventListener('click', function () {
   document.getElementById('loginModal').hidden = false;
@@ -2002,6 +2124,10 @@ document.getElementById('logoutBtn').addEventListener('click', async function ()
         body: JSON.stringify({ action: 'logout', token: sessionToken })
       });
     } catch (err) { /* the session ends locally either way */ }
+  }
+  // Do not let Google silently sign the same account back in.
+  if (window.google && google.accounts && google.accounts.id) {
+    try { google.accounts.id.disableAutoSelect(); } catch (err) { /* not set up */ }
   }
   sessionToken = null;
   currentUser = null;
