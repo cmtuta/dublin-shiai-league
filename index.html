@@ -9,8 +9,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#01009a">
 <style>
-  /* Material Design 3 styling, seeded from the Dublin Kendo Kobukai
-     logo blue (#01009A). Colour roles follow the Material token
+  /* Material Design 3 styling, seeded from the league blue
+     (#01009A). Colour roles follow the Material token
      system (primary, containers, surfaces, outlines) with a dark
      scheme that follows the device setting. */
   :root {
@@ -545,7 +545,7 @@
   <section id="tab-admin" class="tabpage" hidden></section>
 </main>
 
-<footer id="pageFooter">Dublin Kendo Kobukai · Dublin Shiai League 2027 · <a href="privacy.html">Privacy policy</a></footer>
+<footer id="pageFooter">Dublin Shiai League 2027 · A personal project by Carlos Miguel Tuta · <a href="privacy.html">Privacy policy</a></footer>
 
 <button id="toTopBtn" class="to-top" hidden>↑ Top</button>
 
@@ -641,7 +641,14 @@ function applySeasonChrome() {
   var label = isAllTime() ? 'All time' : selectedSeason;
   document.title = 'Dublin Shiai League ' + label;
   var footer = document.getElementById('pageFooter');
-  if (footer) footer.textContent = 'Dublin Kendo Kobukai · Dublin Shiai League ' + label;
+  if (footer) {
+    footer.textContent = 'Dublin Shiai League ' + label +
+      ' · A personal project by Carlos Miguel Tuta · ';
+    var link = document.createElement('a');
+    link.href = 'privacy.html';
+    link.textContent = 'Privacy policy';
+    footer.appendChild(link);
+  }
   var sel = document.getElementById('seasonSelect');
   if (sel) {
     var list = availableSeasons();
