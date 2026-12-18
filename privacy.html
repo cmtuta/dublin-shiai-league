@@ -4,19 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dublin Shiai League - Privacy Policy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#01009a">
 <style>
-  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a2a3a; margin: 0; background: #f4f7fb; }
-  main { max-width: 680px; margin: 0 auto; padding: 32px 20px 48px; }
-  h1 { color: #16365c; font-size: 26px; margin: 0 0 4px; }
-  .sub { color: #5b7a99; margin: 0 0 24px; }
-  h2 { color: #16365c; font-size: 18px; margin: 24px 0 8px; }
-  p, li { line-height: 1.55; font-size: 15px; }
+  :root {
+    --primary: #2323c8;
+    --surface: #fbf8ff;
+    --card: #ffffff;
+    --on-surface: #1b1b21;
+    --on-surface-variant: #46464f;
+    --outline-variant: #c7c5d0;
+    --header-blue: #01009a;
+    --header-blue-2: #2323c8;
+    --shadow: 0 1px 2px rgba(16, 16, 60, 0.08), 0 4px 16px rgba(16, 16, 60, 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --primary: #c0c1ff;
+      --surface: #121218;
+      --card: #1a1a21;
+      --on-surface: #e4e1e9;
+      --on-surface-variant: #c7c5d0;
+      --outline-variant: #46464f;
+      --header-blue: #01006e;
+      --header-blue-2: #1616a8;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: var(--on-surface);
+    margin: 0;
+    background: var(--surface);
+    line-height: 1.6;
+  }
+  header {
+    background: linear-gradient(135deg, var(--header-blue), var(--header-blue-2));
+    color: #fff;
+    padding: 32px 20px 28px;
+  }
+  .head-inner { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 30px; font-weight: 500; letter-spacing: -0.5px; margin: 0 0 4px; }
+  .sub { color: rgba(255, 255, 255, 0.82); margin: 0; font-size: 15px; }
+  main { max-width: 680px; margin: 0 auto; padding: 24px 20px 48px; }
+  .card {
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent);
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+    padding: 26px 28px;
+  }
+  h2 { font-size: 19px; font-weight: 500; margin: 26px 0 8px; }
+  h2:first-of-type { margin-top: 8px; }
+  p, li { font-size: 15px; }
+  a { color: var(--primary); }
 </style>
 </head>
 <body>
+<header>
+  <div class="head-inner">
+    <h1>Dublin Shiai League</h1>
+    <p class="sub">Privacy policy</p>
+  </div>
+</header>
 <main>
-  <h1>Dublin Shiai League</h1>
-  <p class="sub">Privacy policy</p>
+  <div class="card">
 
   <p>The Dublin Shiai League app is a small private tool for running a monthly
   kendo league in Dublin. It is run by the league organiser, Carlos Tuta, for
@@ -53,6 +108,7 @@
   <h2>Contact</h2>
   <p>Questions about this policy: contact Carlos Tuta, the league organiser,
   through Dublin Kendo Kobukai.</p>
+  </div>
 </main>
 </body>
 </html>
