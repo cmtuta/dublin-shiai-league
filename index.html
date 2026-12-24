@@ -130,6 +130,15 @@
     cursor: pointer;
   }
   #seasonSelect option { color: #1b1b21; }
+  header .season { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .season-add { display: inline-flex; align-items: center; gap: 8px; }
+  .season-add[hidden] { display: none; }
+  .season-add input {
+    background: rgba(255, 255, 255, 0.14); color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.45); border-radius: 999px;
+    font: inherit; font-size: 14px; padding: 6px 14px; width: 150px;
+  }
+  .season-add input::placeholder { color: rgba(255, 255, 255, 0.65); }
   .head-right { text-align: right; flex-shrink: 0; }
   #loginState { display: block; font-size: 13px; color: rgba(255, 255, 255, 0.8); margin-bottom: 8px; }
   nav.tabs {
@@ -546,7 +555,10 @@
       <h1>Dublin Shiai League</h1>
       <p class="season"><select id="seasonSelect" aria-label="Season">
         <option value="2027">2027 season</option>
-      </select></p>
+      </select><form id="createSeasonForm" class="season-add" hidden>
+        <input type="number" id="nsYear" placeholder="Year (e.g. 2036)" min="2000" max="2100" required aria-label="New season year">
+        <button class="btn light small" type="submit">Add season</button>
+      </form></p>
     </div>
     <div class="head-right">
       <span id="loginState"></span>
@@ -917,6 +929,8 @@ function updateAuthUI() {
       (currentUser.role === 'admin' ? ' (admin)' : currentUser.role === 'editor' ? ' (editor)' : ' (viewer)');
   }
   document.getElementById('loginState').textContent = label;
+  var seasonForm = document.getElementById('createSeasonForm');
+  if (seasonForm) seasonForm.hidden = !isEditor();
 }
 
 // The Admin button in the header, beside Login/Logout. It is only for
@@ -950,11 +964,20 @@ function renderSchedule() {
   var turns = appState.turns.slice().sort(function (a, b) {
     return (a.date || '').localeCompare(b.date || '');
   }).filter(function (t) { return seasonIncludes(turnYear(t)); });
+  var html = '';
+  if (isEditor()) {
+    html += '<div class="panel"><h2>Create a turn</h2><form id="createTurnForm">' +
+      '<input type="date" id="ntDate" required>' +
+      '<button class="btn" type="submit">Create turn</button>' +
+      '<p class="hint">The turn takes its name from its date.</p>' +
+    '</form></div>';
+  }
   if (!turns.length) {
-    el.innerHTML = '<div class="panel"><p class="empty">No league dates yet' + (isAllTime() ? '.' : ' in ' + selectedSeason + '.') + '</p></div>';
+    html += '<div class="panel"><p class="empty">No league dates yet' + (isAllTime() ? '.' : ' in ' + selectedSeason + '.') + '</p></div>';
+    el.innerHTML = html;
     return;
   }
-  var html = '<div class="panel"><h2>League dates</h2>';
+  html += '<div class="panel"><h2>League dates</h2>';
   turns.forEach(function (t, i) {
     html += '<div class="sched-row">' +
       '<span class="sched-num">Turn ' + (i + 1) + '</span>' +
@@ -1275,25 +1298,6 @@ function renderResults() {
   var el = document.getElementById('tab-results');
   if (!appState) { el.innerHTML = '<div class="panel"><p>Loading...</p></div>'; return; }
   var html = '';
-  if (isEditor()) {
-    html += '<div class="panel"><h2>Editor panel</h2><div class="admin-grid">' +
-      '<div><h3>Add a player</h3><form id="createPlayerForm">' +
-        '<input type="text" id="npFirst" placeholder="First name" required>' +
-        '<input type="text" id="npLast" placeholder="Last name" required>' +
-        '<button class="btn" type="submit">Add player</button>' +
-      '</form></div>' +
-      '<div><h3>Create a turn</h3><form id="createTurnForm">' +
-        '<input type="date" id="ntDate" required>' +
-        '<button class="btn" type="submit">Create turn</button>' +
-        '<p class="hint">The turn takes its name from its date.</p>' +
-      '</form></div>' +
-      '<div><h3>Add a season</h3><form id="createSeasonForm">' +
-        '<input type="number" id="nsYear" placeholder="Year (e.g. 2036)" min="2000" max="2100" required>' +
-        '<button class="btn" type="submit">Add season</button>' +
-        '<p class="hint">Adds the year to the season dropdown for everyone.</p>' +
-      '</form></div>' +
-    '</div></div>';
-  }
   // One turn at a time, picked from the dropdown. Chronological,
   // January first; the most recent turn is the default. Only this
   // season's turns are listed ("All time" lists every turn).
@@ -1474,14 +1478,22 @@ function renderFighters() {
   var el = document.getElementById('tab-fighters');
   if (!appState) { el.innerHTML = '<div class="panel"><p>Loading...</p></div>'; return; }
   var players = appState.players.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+  var addPlayerHtml = '';
+  if (isEditor()) {
+    addPlayerHtml = '<div class="panel"><h2>Add a player</h2><form id="createPlayerForm">' +
+      '<input type="text" id="npFirst" placeholder="First name" required>' +
+      '<input type="text" id="npLast" placeholder="Last name" required>' +
+      '<button class="btn" type="submit">Add player</button>' +
+    '</form></div>';
+  }
   if (!players.length) {
-    el.innerHTML = '<div class="panel"><h2>Fighters</h2><p class="empty">No fighters yet - add a player to get started.</p></div>';
+    el.innerHTML = addPlayerHtml + '<div class="panel"><h2>Fighters</h2><p class="empty">No fighters yet - add a player to get started.</p></div>';
     return;
   }
   if (!selectedFighterId || !playerById(selectedFighterId)) selectedFighterId = players[0].id;
   var p = playerById(selectedFighterId);
   var st = fighterStats(p.id);
-  var html = '<div class="panel"><h2>Fighters</h2>' +
+  var html = addPlayerHtml + '<div class="panel"><h2>Fighters</h2>' +
     '<div class="pick-row"><label for="fighterSelect">Fighter</label>' +
     '<select id="fighterSelect">' +
     players.map(function (pl) {
