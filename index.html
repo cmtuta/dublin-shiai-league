@@ -133,6 +133,7 @@
   header .season { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
   .season-add { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
   .season-add .btn { white-space: nowrap; font-size: 14px; padding: 7px 14px; line-height: 1.2; }
+  #deleteSeasonBtn { white-space: nowrap; font-size: 14px; padding: 7px 14px; line-height: 1.2; }
   .season-add[hidden] { display: none; }
   .season-add input {
     background: rgba(255, 255, 255, 0.14); color: #fff;
@@ -561,7 +562,7 @@
       </select><form id="createSeasonForm" class="season-add" hidden>
         <input type="number" id="nsYear" placeholder="Year" min="2000" max="2100" required aria-label="New season year">
         <button class="btn light small" type="submit">Add season</button>
-      </form></div>
+      </form><button id="deleteSeasonBtn" class="btn danger small" type="button" data-action="delete-season" hidden>Delete</button></div>
     </div>
     <div class="head-right">
       <span id="loginState"></span>
@@ -934,6 +935,8 @@ function updateAuthUI() {
   document.getElementById('loginState').textContent = label;
   var seasonForm = document.getElementById('createSeasonForm');
   if (seasonForm) seasonForm.hidden = !isEditor();
+  var deleteSeasonBtn = document.getElementById('deleteSeasonBtn');
+  if (deleteSeasonBtn) deleteSeasonBtn.hidden = !isAdmin() || isAllTime();
 }
 
 // The Admin button in the header, beside Login/Logout. It is only for
@@ -1842,6 +1845,30 @@ async function handleAction(action, target) {
       collapsedRounds[rkey] = !collapsedRounds[rkey];
       render();
       return;
+    } else if (action === 'delete-season') {
+      if (!isAdmin() || isAllTime()) return;
+      var year = selectedSeason;
+      var seasonTurns = (appState.turns || []).filter(function (t) { return turnYear(t) === year; });
+      var seasonTurnIds = {};
+      seasonTurns.forEach(function (t) { seasonTurnIds[t.id] = true; });
+      var matchCount = (appState.matches || []).filter(function (m) { return seasonTurnIds[m.turnId]; }).length;
+      var selectionCount = (appState.turnPlayers || []).filter(function (tp) { return seasonTurnIds[tp.turnId]; }).length;
+      var msg = 'Delete the ' + year + ' season? This cannot be undone.';
+      if (seasonTurns.length || matchCount || selectionCount) {
+        msg += '\n\nThis season has recorded data: ' + seasonTurns.length +
+          (seasonTurns.length === 1 ? ' turn' : ' turns') + ', ' + matchCount +
+          (matchCount === 1 ? ' match' : ' matches') + ' and ' + selectionCount +
+          ' fighter selections. Deleting the season permanently deletes all of it.';
+      }
+      if (!window.confirm(msg)) return;
+      showStatus('Saving...');
+      await api('deleteSeason', { year: year });
+      var remaining = (pendingState && pendingState.seasons) || availableSeasons();
+      selectedSeason = remaining.length ? remaining[0] : year;
+      try { localStorage.setItem('dsl_season', String(selectedSeason)); } catch (err) {}
+      selectedResultsTurnId = null;
+      showStatus(year + ' season deleted.');
+      await refreshAfterAction();
     } else if (action === 'delete-match') {
       if (!window.confirm('Delete this match? This cannot be undone.')) return;
       optimistic(function (s) {
