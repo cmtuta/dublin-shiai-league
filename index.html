@@ -972,7 +972,6 @@ function renderSchedule() {
     html += '<div class="panel"><h2>Create a turn</h2><form id="createTurnForm">' +
       '<input type="date" id="ntDate" required>' +
       '<button class="btn" type="submit">Create turn</button>' +
-      '<p class="hint">The turn takes its name from its date.</p>' +
     '</form></div>';
   }
   if (!turns.length) {
@@ -1149,7 +1148,7 @@ function turnPlayersHtml(turnId) {
   var ids = appState.turnPlayers
     .filter(function (tp) { return tp.turnId === turnId; })
     .map(function (tp) { return tp.playerId; });
-  if (!ids.length) return '<p class="players-line">No players selected for this turn yet.</p>';
+  if (!ids.length) return '';
   var names = ids.map(function (id) { return playerById(id); })
     .sort(compareName)
     .map(function (p) { return p ? esc(p.name) : 'Unknown player'; });
@@ -1255,7 +1254,6 @@ function turnPanelHtml(t) {
       return matchNum(a.id) - matchNum(b.id);
     });
   if (!ms.length) {
-    html += '<p class="empty">No matches yet - generate the first round.</p>';
   } else {
     // Grouped by round so each round can be collapsed and deleted.
     var byRound = {};
@@ -1649,8 +1647,6 @@ function renderHallOfFame() {
   if (!appState) { el.innerHTML = '<div class="panel"><p>Loading...</p></div>'; return; }
   var hof = hallOfFame();
   var html = '<div class="panel"><h2>Hall of Fame</h2>';
-  html += '<p class="hof-note">Annual awards for the ' + selectedSeason + ' season, shared at the end of the season. ' +
-    'Only Active players (attended one of the two latest completed turns) are eligible for the automatic awards.</p>';
   if (isEditor()) {
     if (hofVisibleToViewers()) {
       html += '<p><span class="badge active">Visible to viewers</span> ' +
@@ -1737,8 +1733,7 @@ async function renderAdmin() {
       return;
     }
   }
-  var html = '<div class="panel"><h2>Admin: logins</h2>' +
-    '<p class="hof-note">Every fighter gets a login automatically when they are added (username firstnamelastname, random 10-digit password, viewer role). Change a password or role here, delete a login, or create a login with a name. The Email column is for Google sign-in: put the email the person signs in to Google with, and they can use the Sign in with Google button instead of their username and password. Only emails listed here can sign in with Google, and nobody can create their own account. Clear the email and press Set email to switch Google sign-in off for that login. Username and password keep working either way. The Fighter tick box shows whether a login belongs to a fighter: tick it to add that person to the fighter list, so they show up in Fighters and can be added to rounds; untick it to remove them, which is only possible while they have no matches. Only the dublinkendo account sees this tab.</p>';
+  var html = '<div class="panel"><h2>Admin: logins</h2>';
   if (!adminUsers.length) {
     html += '<p class="empty">No users yet.</p>';
   } else {
@@ -1774,7 +1769,6 @@ async function renderAdmin() {
     '<label><input type="checkbox" id="new-user-fighter"> Fighter</label>' +
     '<button class="btn" data-action="admin-create-user">Create user</button>' +
     '</div>' +
-    '<p class="hint">First and last name are required. The Google email is optional: with it, the person can sign in with Google as well as with their username and password. Tick Fighter to also add this person to the fighter list, so they show up in Fighters and can be added to rounds. A fighter added through the Fighters tab gets a login automatically, so you normally only create a user here for someone who is not a fighter. Usernames are lowercased and anything that is not a letter or digit is removed.</p>' +
     '</div>';
   el.innerHTML = html;
 }
