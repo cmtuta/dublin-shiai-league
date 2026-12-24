@@ -1300,7 +1300,7 @@ function renderResults() {
   if (!appState) { el.innerHTML = '<div class="panel"><p>Loading...</p></div>'; return; }
   var html = '';
   // One turn at a time, picked from the dropdown. Chronological,
-  // January first; the most recent turn is the default. Only this
+  // January first. Only this
   // season's turns are listed ("All time" lists every turn).
   var turns = appState.turns.slice().sort(function (a, b) {
     return (a.date || '').localeCompare(b.date || '');
@@ -1311,7 +1311,10 @@ function renderResults() {
     return;
   }
   if (!selectedResultsTurnId || !turns.some(function (t) { return t.id === selectedResultsTurnId; })) {
-    selectedResultsTurnId = turns[turns.length - 1].id;
+    // Default: the latest completed turn, or the season's first turn
+    // if none has been marked complete yet.
+    var completed = turns.filter(function (t) { return t.status === 'Complete'; });
+    selectedResultsTurnId = (completed.length ? completed[completed.length - 1] : turns[0]).id;
   }
   var t = null;
   turns.forEach(function (x) { if (x.id === selectedResultsTurnId) t = x; });
