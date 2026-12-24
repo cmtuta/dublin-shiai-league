@@ -1311,10 +1311,17 @@ function renderResults() {
     return;
   }
   if (!selectedResultsTurnId || !turns.some(function (t) { return t.id === selectedResultsTurnId; })) {
-    // Default: the latest completed turn, or the season's first turn
-    // if none has been marked complete yet.
+    // Default: an ongoing turn (fighters selected or rounds under
+    // way, not yet complete) if there is one; otherwise the latest
+    // completed turn; otherwise the season's first turn.
+    var ongoing = turns.filter(function (t) {
+      if (t.status === 'Complete') return false;
+      return (appState.turnPlayers || []).some(function (tp) { return tp.turnId === t.id; }) ||
+        (appState.matches || []).some(function (m) { return m.turnId === t.id; });
+    });
     var completed = turns.filter(function (t) { return t.status === 'Complete'; });
-    selectedResultsTurnId = (completed.length ? completed[completed.length - 1] : turns[0]).id;
+    selectedResultsTurnId = (ongoing.length ? ongoing[ongoing.length - 1] :
+      completed.length ? completed[completed.length - 1] : turns[0]).id;
   }
   var t = null;
   turns.forEach(function (x) { if (x.id === selectedResultsTurnId) t = x; });
