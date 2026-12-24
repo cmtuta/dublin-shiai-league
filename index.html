@@ -130,13 +130,14 @@
     cursor: pointer;
   }
   #seasonSelect option { color: #1b1b21; }
-  header .season { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .season-add { display: inline-flex; align-items: center; gap: 8px; }
+  header .season { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+  .season-add { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .season-add .btn { white-space: nowrap; font-size: 14px; padding: 7px 14px; line-height: 1.2; }
   .season-add[hidden] { display: none; }
   .season-add input {
     background: rgba(255, 255, 255, 0.14); color: #fff;
     border: 1px solid rgba(255, 255, 255, 0.45); border-radius: 999px;
-    font: inherit; font-size: 14px; padding: 6px 14px; width: 150px;
+    font: inherit; font-size: 14px; line-height: 1.2; padding: 6px 14px; width: 84px; box-sizing: border-box;
   }
   .season-add input::placeholder { color: rgba(255, 255, 255, 0.65); }
   .head-right { text-align: right; flex-shrink: 0; }
@@ -556,7 +557,7 @@
       <p class="season"><select id="seasonSelect" aria-label="Season">
         <option value="2027">2027 season</option>
       </select><form id="createSeasonForm" class="season-add" hidden>
-        <input type="number" id="nsYear" placeholder="Year (e.g. 2036)" min="2000" max="2100" required aria-label="New season year">
+        <input type="number" id="nsYear" placeholder="Year" min="2000" max="2100" required aria-label="New season year">
         <button class="btn light small" type="submit">Add season</button>
       </form></p>
     </div>
